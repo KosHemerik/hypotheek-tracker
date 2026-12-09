@@ -35,6 +35,7 @@ import {
   isInRange,
   paymentsWithBalance,
   pendingInterest,
+  loanSign,
   summarizeInterestCheck,
   summarizeMortgage,
   yearOverview,
@@ -103,7 +104,7 @@ export function MortgageDetailPage() {
       summary: summarizeMortgage(mortgage, rates, payments, range, today),
       balance: balanceSeries(mortgage, payments, range, today),
       rows,
-      interestCheck: summarizeInterestCheck(rows, due),
+      interestCheck: summarizeInterestCheck(rows, due, loanSign(mortgage.principalCents)),
       pending:
         range.to === null || range.to >= today
           ? pendingInterest(mortgage, rates, payments, today)

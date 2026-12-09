@@ -41,6 +41,11 @@ export function MortgageCard({
             <p className="truncate text-sm text-slate-500">
               {mortgage.mortgageNumber}
               {partCount > 1 && ` · ${partCount} leningdelen`}
+              {mortgage.principalCents < 0 && (
+                <span className="ml-2 rounded bg-sky-50 px-1.5 py-0.5 text-xs text-sky-700">
+                  uitgeleend
+                </span>
+              )}
               {isSample && (
                 <span className="ml-2 rounded bg-amber-50 px-1.5 py-0.5 text-xs text-amber-700">
                   voorbeeld

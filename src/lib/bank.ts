@@ -8,7 +8,7 @@ import type {
   Payment,
   PaymentInput,
 } from '@/domain/types'
-import { dueInterestForPaymentDate } from './calculations'
+import { dueInterestForPaymentDate, loanSign } from './calculations'
 import { addDays, maxDate } from './dates'
 import { normalizeIban } from './iban'
 import { centsToInput } from './money'
@@ -49,17 +49,22 @@ export function formatIban(iban: string | null): string {
 
 /**
  * Banktransacties van een hypotheek: afschrijvingen naar het rekeningnummer van de
- * geldverstrekker, oudste eerst (zodat je ze op volgorde verwerkt).
+ * geldverstrekker (bij uitgeleend geld: bijschrijvingen van de lener), oudste eerst
+ * (zodat je ze op volgorde verwerkt).
  */
 export function transactionsForMortgage(
   transactions: readonly BankTransaction[],
-  mortgage: Pick<Mortgage, 'counterpartyIban'>,
+  mortgage: Pick<Mortgage, 'counterpartyIban' | 'principalCents'>,
 ): BankTransaction[] {
   if (!mortgage.counterpartyIban) return []
   const iban = normalizeIban(mortgage.counterpartyIban)
+  const lent = loanSign(mortgage.principalCents) === -1
   return transactions
     .filter(
-      (t) => t.amountCents < 0 && t.counterpartyIban && normalizeIban(t.counterpartyIban) === iban,
+      (t) =>
+        (lent ? t.amountCents > 0 : t.amountCents < 0) &&
+        t.counterpartyIban &&
+        normalizeIban(t.counterpartyIban) === iban,
     )
     .sort((a, b) => a.bookingDate.localeCompare(b.bookingDate) || a.id.localeCompare(b.id))
 }
@@ -70,11 +75,12 @@ export function transactionsForMortgage(
  */
 export function quickPaymentInput(
   transaction: BankTransaction,
-  mortgage: Pick<Mortgage, 'id' | 'startDate'>,
+  mortgage: Pick<Mortgage, 'id' | 'startDate' | 'principalCents'>,
   kind: 'interest' | 'principal',
   loanPartId: string,
 ): PaymentInput {
-  const amount = Math.abs(transaction.amountCents)
+  // Opgeslagen met het teken van de lening: negatief bij uitgeleend geld.
+  const amount = Math.abs(transaction.amountCents) * loanSign(mortgage.principalCents)
   return {
     mortgageId: mortgage.id,
     date: maxDate(transaction.bookingDate, mortgage.startDate),
@@ -112,8 +118,9 @@ export function paymentValuesFromTransaction(
       : { parts: [], from: date, to: addDays(date, -1), dueCents: 0 }
   // De verschuldigde rente per deel, niet afgekapt: is die hoger dan het bankbedrag, dan
   // laat het formulier dat verschil zien (meestal staat er dan nog een oudere transactie open).
+  // Het formulier werkt met positieve bedragen, ook bij uitgeleend geld.
   const interestFor = (partId: string) =>
-    due.parts.find((p) => p.loanPartId === partId)?.dueCents ?? 0
+    Math.abs(due.parts.find((p) => p.loanPartId === partId)?.dueCents ?? 0)
   const totalInterest = mortgage.parts.reduce((sum, p) => sum + interestFor(p.id), 0)
   const remainder = Math.max(0, amount - totalInterest)
   const agreedTotal = mortgage.parts.reduce((sum, p) => sum + p.agreedRepaymentCents, 0)

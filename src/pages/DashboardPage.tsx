@@ -7,11 +7,10 @@ import { MortgageForm } from '@/components/mortgage/MortgageForm'
 import { PeriodFilter } from '@/components/PeriodFilter'
 import { Button } from '@/components/ui/Button'
 import { Card, EmptyState, Section, StatCard } from '@/components/ui/Card'
-import { BuildingIcon, HouseIcon, PlusIcon, SparkleIcon } from '@/components/ui/icons'
+import { BuildingIcon, HouseIcon, PlusIcon } from '@/components/ui/icons'
 import { EntityManager } from '@/components/entities/EntityManager'
 import { ConfirmDialog } from '@/components/ui/Modal'
 import { YearOverview } from '@/components/YearOverview'
-import { useAuth } from '@/hooks/useAuth'
 import { useData } from '@/hooks/useData'
 import { usePeriod } from '@/hooks/usePeriod'
 import {
@@ -27,8 +26,6 @@ import { availableYears, periodLabel } from '@/lib/period'
 
 export function DashboardPage() {
   const data = useData()
-  // In je echte (Supabase-)database bieden we voorbeelddata alleen aan als er nog niets staat.
-  const isLocal = useAuth().state.status === 'local'
   const { rates, payments, sampleIds, currentEntity } = data
   // Actief / gearchiveerd: de weergave staat in de URL (?weergave=gearchiveerd).
   const [params, setParams] = useSearchParams()
@@ -179,14 +176,11 @@ export function DashboardPage() {
             <EmptyState
               icon={<HouseIcon />}
               title={`Nog geen hypotheken voor ${currentEntity.name}`}
-              description="Voeg de eerste hypotheek (of leningdeel) van deze entiteit toe om de stand, betaalde rente en aflossingen bij te houden. Of laad voorbeelddata om de app te verkennen."
+              description="Voeg de eerste hypotheek (of leningdeel) van deze entiteit toe om de stand, betaalde rente en aflossingen bij te houden."
               action={
                 <div className="flex flex-wrap justify-center gap-2">
                   <Button variant="primary" icon={<PlusIcon />} onClick={() => setAdding(true)}>
                     Hypotheek toevoegen
-                  </Button>
-                  <Button icon={<SparkleIcon />} onClick={() => void data.loadSampleData()}>
-                    Voorbeelddata laden
                   </Button>
                 </div>
               }
@@ -200,20 +194,10 @@ export function DashboardPage() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <PeriodFilter value={period} onChange={setPeriod} years={years} />
             <div className="flex flex-wrap gap-2">
-              {sampleIds.length > 0 ? (
+              {sampleIds.length > 0 && (
                 <Button variant="ghost" onClick={() => setConfirmClear(true)}>
                   Voorbeelddata wissen
                 </Button>
-              ) : (
-                isLocal && (
-                  <Button
-                    variant="ghost"
-                    icon={<SparkleIcon />}
-                    onClick={() => void data.loadSampleData()}
-                  >
-                    Voorbeelddata laden
-                  </Button>
-                )
               )}
               <Button variant="primary" icon={<PlusIcon />} onClick={() => setAdding(true)}>
                 Hypotheek toevoegen

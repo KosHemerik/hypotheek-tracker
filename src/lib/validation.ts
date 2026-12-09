@@ -10,6 +10,7 @@ import type {
   UUID,
 } from '@/domain/types'
 import {
+  loanSign,
   paymentsForPart,
   ratesForPart,
   sortRatesChronologically,
@@ -175,6 +176,11 @@ export interface LoanPartContext {
   otherNames: readonly string[]
   /** Al afgelost op dit deel (bij bewerken): de hoofdsom kan niet lager. */
   repaidCents: Cents
+  /**
+   * Bedragen van de andere delen van dezelfde hypotheek: alle delen zijn óf geleend
+   * (positief) óf uitgeleend (negatief).
+   */
+  otherPrincipals?: readonly Cents[]
 }
 
 export function validateLoanPart(
@@ -194,15 +200,27 @@ export function validateLoanPart(
     errors.name = 'Er is al een leningdeel met deze naam.'
   }
 
+  const others = context.otherPrincipals ?? []
   if (principalCents === null) errors.principal = 'Vul een geldig bedrag in, bijv. 250.000,00.'
-  else if (principalCents <= 0) errors.principal = 'Het bedrag moet groter zijn dan € 0.'
-  else if (principalCents < context.repaidCents) {
-    errors.principal = `Op dit deel is al ${formatCurrency(context.repaidCents)} afgelost; het bedrag kan niet lager zijn.`
+  else if (principalCents === 0)
+    errors.principal = 'Het bedrag kan niet € 0 zijn. Gebruik een minbedrag voor uitgeleend geld.'
+  else if (others.length > 0 && others.some((o) => loanSign(o) !== loanSign(principalCents))) {
+    errors.principal =
+      loanSign(others[0]!) === 1
+        ? 'De andere leningdelen zijn geleend geld (positief); dit deel moet ook positief zijn.'
+        : 'De andere leningdelen zijn uitgeleend (minbedrag); dit deel moet ook negatief zijn.'
+  } else if (
+    context.repaidCents !== 0 &&
+    (loanSign(principalCents) !== loanSign(context.repaidCents) ||
+      Math.abs(principalCents) < Math.abs(context.repaidCents))
+  ) {
+    errors.principal = `Op dit deel is al ${formatCurrency(Math.abs(context.repaidCents))} afgelost; het bedrag kan niet lager zijn.`
   }
 
+  // De afgesproken aflossing is altijd een positief bedrag per maand, ook bij uitgeleend geld.
   if (agreed === null) errors.agreedRepayment = 'Vul een geldig bedrag in, of laat leeg.'
   else if (agreed < 0) errors.agreedRepayment = 'De aflossing kan niet negatief zijn.'
-  else if (principalCents !== null && principalCents > 0 && agreed > principalCents) {
+  else if (principalCents !== null && principalCents !== 0 && agreed > Math.abs(principalCents)) {
     errors.agreedRepayment = 'De maandelijkse aflossing kan niet hoger zijn dan het bedrag.'
   }
 
@@ -220,6 +238,11 @@ export function validateLoanPart(
   }))
 }
 
+function firstPrincipal(parts: readonly LoanPartFormValues[]): Cents[] {
+  const first = parts[0] ? parseAmountToCents(parts[0].principal) : null
+  return first ? [first] : []
+}
+
 /** Valideert alle leningdelen van een nieuwe hypotheek in één keer (namen uniek binnen de lijst). */
 export function validateNewLoanParts(
   parts: readonly LoanPartFormValues[],
@@ -231,7 +254,12 @@ export function validateNewLoanParts(
   const results = parts.map((part, i) =>
     validateLoanPart(
       { ...part, initialRate: part.initialRate ?? '' },
-      { otherNames: parts.filter((_, j) => j !== i).map((p) => p.name), repaidCents: 0 },
+      {
+        otherNames: parts.filter((_, j) => j !== i).map((p) => p.name),
+        repaidCents: 0,
+        // Alleen het eerste deel bepaalt de richting; zo krijgt het afwijkende deel de melding.
+        otherPrincipals: i === 0 ? [] : firstPrincipal(parts),
+      },
     ),
   )
   if (results.every((r) => r.ok)) {
@@ -353,7 +381,11 @@ export interface PaymentErrors {
   lines: Record<string, { interest?: string; principal?: string }>
 }
 
-const amountInput = (cents: Cents | undefined) => (cents ? centsToInput(cents) : '')
+/**
+ * In het betalingsformulier staan bedragen altijd positief (wat je betaalt of ontvangt).
+ * Bij uitgeleend geld slaan we ze negatief op; `sign` zet ze om.
+ */
+const amountInput = (cents: Cents | undefined) => (cents ? centsToInput(Math.abs(cents)) : '')
 
 /** Lege formulierwaarden voor een nieuwe betaling; aflossing = afgesproken aflossing per deel. */
 export function newPaymentFormValues(
@@ -411,8 +443,9 @@ export interface ValidPayment {
 
 /**
  * Hoeveel er op een leningdeel maximaal afgelost kan worden zonder dat het saldo ooit
- * onder 0 komt. Omdat aflossingen nooit negatief zijn, daalt het saldo monotoon en is
- * het laagste punt het eindsaldo: bedrag van het deel − alle andere aflossingen erop.
+ * voorbij 0 komt, als positief bedrag (ook bij uitgeleend geld). Aflossingen hebben
+ * hetzelfde teken als het deel, dus het saldo beweegt alleen richting 0 en het
+ * kritieke punt is het eindsaldo: bedrag van het deel − alle andere aflossingen erop.
  */
 export function maxRepayment(
   part: Pick<LoanPart, 'id' | 'principalCents'>,
@@ -423,7 +456,8 @@ export function maxRepayment(
     payments.filter((p) => p.id !== editingId),
     part.id,
   )
-  return Math.max(0, part.principalCents - totalRepaidUpTo(others))
+  const sign = loanSign(part.principalCents)
+  return Math.max(0, (part.principalCents - totalRepaidUpTo(others)) * sign)
 }
 
 export function validatePayment(
@@ -463,7 +497,13 @@ export function validatePayment(
 
     if (Object.keys(lineErrors).length) errors.lines[part.id] = lineErrors
     else if (interest! !== 0 || principal! !== 0) {
-      parsed.push({ loanPartId: part.id, interestCents: interest!, principalCents: principal! })
+      // Uitgeleend geld: ontvangen bedragen worden negatief opgeslagen (0 blijft 0, geen -0).
+      const sign = loanSign(part.principalCents)
+      parsed.push({
+        loanPartId: part.id,
+        interestCents: interest! === 0 ? 0 : interest! * sign,
+        principalCents: principal! === 0 ? 0 : principal! * sign,
+      })
     }
   }
 

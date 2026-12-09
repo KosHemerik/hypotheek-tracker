@@ -7,7 +7,13 @@ import type {
   Payment,
 } from '@/domain/types'
 import { useData } from '@/hooks/useData'
-import { dueInterestForPaymentDate, interestStatus, rateAt, ratesForPart } from '@/lib/calculations'
+import {
+  dueInterestForPaymentDate,
+  interestStatus,
+  loanSign,
+  rateAt,
+  ratesForPart,
+} from '@/lib/calculations'
 import { isValidISODate, maxDate, todayISO } from '@/lib/dates'
 import { messageOf } from '@/lib/errors'
 import { formatCurrency, formatDate, formatRate } from '@/lib/format'
@@ -81,6 +87,8 @@ export function PaymentForm({
   const [saving, setSaving] = useState(false)
   const editingId = payment?.id ?? null
   const multi = mortgage.parts.length > 1
+  // Uitgeleend geld: je vult in wat je ontvangt (positief); het wordt negatief opgeslagen.
+  const lent = loanSign(mortgage.principalCents) === -1
 
   const due = useMemo(() => {
     if (!isValidISODate(values.date) || values.date < mortgage.startDate) return null
@@ -100,7 +108,7 @@ export function PaymentForm({
       ...v,
       lines: v.lines.map((l) => {
         const d = due.parts.find((p) => p.loanPartId === l.loanPartId)?.dueCents ?? 0
-        return { ...l, interest: d ? centsToInput(d) : '' }
+        return { ...l, interest: d ? centsToInput(Math.abs(d)) : '' }
       }),
     }))
 
@@ -146,7 +154,9 @@ export function PaymentForm({
       description={
         copyFrom
           ? `${mortgage.name} · kopie van ${formatDate(copyFrom.date)}, controleer de datum en bedragen`
-          : mortgage.name
+          : lent
+            ? `${mortgage.name} · uitgeleend: vul de ontvangen bedragen in`
+            : mortgage.name
       }
       onClose={onClose}
       footer={
@@ -185,7 +195,7 @@ export function PaymentForm({
                 <>
                   : verschuldigd{' '}
                   <strong className="font-medium text-slate-700">
-                    {formatCurrency(due.dueCents)}
+                    {formatCurrency(Math.abs(due.dueCents))}
                   </strong>
                 </>
               )}
@@ -205,7 +215,8 @@ export function PaymentForm({
               part={part}
               line={values.lines.find((l) => l.loanPartId === part.id)!}
               errors={errors.lines[part.id]}
-              dueCents={due?.parts.find((p) => p.loanPartId === part.id)?.dueCents ?? null}
+              // Het formulier werkt met positieve bedragen, ook bij uitgeleend geld.
+              dueCents={dueMagnitude(due?.parts.find((p) => p.loanPartId === part.id)?.dueCents)}
               maxCents={maxRepayment(part, payments, editingId)}
               rateMilliPct={
                 isValidISODate(values.date)
@@ -236,13 +247,15 @@ export function PaymentForm({
           )}
         </Field>
         <div className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2 text-sm">
-          <span className="text-slate-500">Totaal betaald</span>
+          <span className="text-slate-500">{lent ? 'Totaal ontvangen' : 'Totaal betaald'}</span>
           <span className="tabular font-medium">{formatCurrency(total)}</span>
         </div>
       </form>
     </Modal>
   )
 }
+
+const dueMagnitude = (cents: number | undefined) => (cents === undefined ? null : Math.abs(cents))
 
 interface PartLineProps {
   part: LoanPart

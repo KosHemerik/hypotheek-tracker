@@ -21,9 +21,9 @@ export function InterestCheckSummary({
 }: InterestCheckSummaryProps) {
   const conclusion =
     check.status === 'under'
-      ? `Er is ${formatCurrency(-check.differenceCents)} minder rente betaald dan verschuldigd.`
+      ? `Er is ${formatCurrency(Math.abs(check.differenceCents))} minder rente betaald dan verschuldigd.`
       : check.status === 'over'
-        ? `Er is ${formatCurrency(check.differenceCents)} meer rente betaald dan verschuldigd.`
+        ? `Er is ${formatCurrency(Math.abs(check.differenceCents))} meer rente betaald dan verschuldigd.`
         : 'De betaalde rente komt overeen met de verschuldigde rente.'
 
   return (
@@ -52,7 +52,7 @@ export function InterestCheckSummary({
         {check.deviations > 0 &&
           ` ${check.deviations} ${check.deviations === 1 ? 'betaling wijkt' : 'betalingen wijken'} meer dan ${formatCurrency(INTEREST_TOLERANCE_CENTS)} af; zie de kolom Verschil.`}
       </p>
-      {pending && pending.dueCents > 0 && (
+      {pending && pending.dueCents !== 0 && (
         <p className="mt-1 text-sm text-slate-600">
           Sinds {formatDate(pending.from)} is {formatCurrency(pending.dueCents)} rente opgebouwd die
           bij de volgende termijn betaald wordt.

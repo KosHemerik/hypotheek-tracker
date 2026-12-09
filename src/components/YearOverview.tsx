@@ -1,4 +1,4 @@
-import { interestStatus, type YearSummary } from '@/lib/calculations'
+import { interestStatus, loanSign, type YearSummary } from '@/lib/calculations'
 import { formatCurrency } from '@/lib/format'
 import { InterestDiff } from './payments/InterestDiff'
 
@@ -46,10 +46,13 @@ export function YearOverview({ rows, currentYear }: { rows: YearSummary[]; curre
                 {formatCurrency(r.dueInterestCents)}
               </td>
               <td className="px-3 py-2.5">
-                {r.interestCents > 0 || r.dueInterestCents > 0 ? (
+                {r.interestCents !== 0 || r.dueInterestCents !== 0 ? (
                   <InterestDiff
                     differenceCents={r.interestCents - r.dueInterestCents}
-                    status={interestStatus(r.interestCents - r.dueInterestCents)}
+                    status={interestStatus(
+                      r.interestCents - r.dueInterestCents,
+                      loanSign(r.dueInterestCents || r.interestCents),
+                    )}
                   />
                 ) : (
                   <span className="text-slate-300">—</span>

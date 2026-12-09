@@ -47,6 +47,7 @@ export function LoanPartForm({ mortgage, payments, part, onClose }: LoanPartForm
     const result = validateLoanPart(values, {
       otherNames: mortgage.parts.filter((p) => p.id !== part?.id).map((p) => p.name),
       repaidCents: part ? totalRepaidUpTo(paymentsForPart(payments, part.id)) : 0,
+      otherPrincipals: mortgage.parts.filter((p) => p.id !== part?.id).map((p) => p.principalCents),
     })
     if (!result.ok) return setErrors(result.errors)
     setErrors({})

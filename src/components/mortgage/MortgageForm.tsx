@@ -71,7 +71,7 @@ export function MortgageForm({ mortgage, onClose, onSaved }: MortgageFormProps) 
   const [saving, setSaving] = useState(false)
 
   const totalCents = parts.reduce(
-    (sum, p) => sum + Math.max(0, parseAmountToCents(p.principal || '0') ?? 0),
+    (sum, p) => sum + (parseAmountToCents(p.principal || '0') ?? 0),
     0,
   )
 

@@ -25,10 +25,15 @@ export function BalanceChart({ points }: { points: BalancePoint[] }) {
   const min = Math.min(...data.map((d) => d.balance))
   const max = Math.max(...data.map((d) => d.balance))
   // Ruim om het bereik heen zodat de daling zichtbaar is, zonder de as bij 0 te laten beginnen.
-  const pad = Math.max((max - min) * 0.15, max * 0.005)
+  // Uitgeleend geld staat onder nul; de as stopt dan bij 0 in plaats van erboven.
+  const pad = Math.max((max - min) * 0.15, Math.max(Math.abs(min), Math.abs(max)) * 0.005)
   const domain = [
-    Math.max(0, Math.floor((min - pad) / 100_000) * 100_000),
-    Math.ceil((max + pad) / 100_000) * 100_000,
+    min >= 0
+      ? Math.max(0, Math.floor((min - pad) / 100_000) * 100_000)
+      : Math.floor((min - pad) / 100_000) * 100_000,
+    max <= 0
+      ? Math.min(0, Math.ceil((max + pad) / 100_000) * 100_000)
+      : Math.ceil((max + pad) / 100_000) * 100_000,
   ]
 
   return (

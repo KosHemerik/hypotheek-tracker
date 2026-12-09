@@ -34,7 +34,11 @@ export function LoanPartFields({
         )}
       </Field>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Bedrag" error={errors.principal}>
+        <Field
+          label="Bedrag"
+          error={errors.principal}
+          hint="Uitgeleend geld? Vul een minbedrag in, bijv. -50.000,00."
+        >
           {(p) => (
             <MoneyInput
               {...p}

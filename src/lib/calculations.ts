@@ -28,6 +28,17 @@ import { roundDiv, sumCents } from './money'
  * waar "vandaag" nodig is, wordt het als argument meegegeven.
  */
 
+/**
+ * Richting van een lening: 1 = geleend (je betaalt), -1 = uitgeleend (je ontvangt).
+ * Een uitgeleende lening heeft een negatieve hoofdsom; rente en aflossingen erop worden
+ * ook negatief opgeslagen. Zo blijven alle sommen (saldo, totalen) gewoon kloppen.
+ */
+export type LoanSign = 1 | -1
+
+export function loanSign(principalCents: Cents): LoanSign {
+  return principalCents < 0 ? -1 : 1
+}
+
 /** Inclusieve periode; `null` betekent onbegrensd aan die kant. */
 export interface DateRange {
   from: ISODate | null
@@ -99,10 +110,12 @@ export function paymentsForPart(payments: readonly Payment[], loanPartId: string
 export function weightedRate(
   items: readonly { rateMilliPct: number; weightCents: number }[],
 ): number | null {
-  const total = items.reduce((sum, i) => sum + i.weightCents, 0)
+  const total = items.reduce((sum, i) => sum + Math.abs(i.weightCents), 0)
   if (items.length === 0) return null
   if (total <= 0) return Math.round(items.reduce((s, i) => s + i.rateMilliPct, 0) / items.length)
-  return Math.round(items.reduce((sum, i) => sum + i.rateMilliPct * i.weightCents, 0) / total)
+  return Math.round(
+    items.reduce((sum, i) => sum + i.rateMilliPct * Math.abs(i.weightCents), 0) / total,
+  )
 }
 
 // ---------------------------------------------------------------------------
@@ -159,9 +172,9 @@ export function theoreticalMonthlyInterest(
   return roundDiv(outstandingCents * rateMilliPct, 1000 * 100 * 12)
 }
 
-/** Aandeel afgelost, tussen 0 en 1. */
+/** Aandeel afgelost, tussen 0 en 1 (ook voor uitgeleend geld met een negatieve hoofdsom). */
 export function shareRepaid(principalCents: Cents, outstandingCents: Cents): number {
-  if (principalCents <= 0) return 0
+  if (principalCents === 0) return 0
   return Math.min(1, Math.max(0, (principalCents - outstandingCents) / principalCents))
 }
 
@@ -215,9 +228,14 @@ export const INTEREST_TOLERANCE_CENTS = 100
 
 export type InterestStatus = 'ok' | 'under' | 'over'
 
-export function interestStatus(differenceCents: Cents): InterestStatus {
-  if (differenceCents < -INTEREST_TOLERANCE_CENTS) return 'under'
-  if (differenceCents > INTEREST_TOLERANCE_CENTS) return 'over'
+/**
+ * `differenceCents` = betaald − verschuldigd (opgeslagen bedragen). Bij uitgeleend geld
+ * (`sign` -1) zijn beide negatief; "te weinig" betekent dan te weinig ontvangen.
+ */
+export function interestStatus(differenceCents: Cents, sign: LoanSign = 1): InterestStatus {
+  const diff = differenceCents * sign
+  if (diff < -INTEREST_TOLERANCE_CENTS) return 'under'
+  if (diff > INTEREST_TOLERANCE_CENTS) return 'over'
   return 'ok'
 }
 
@@ -246,6 +264,7 @@ export function accruedInterest(
     .sort((a, b) => a.date.localeCompare(b.date))
   const sortedRates = [...rates].sort((a, b) => a.effectiveDate.localeCompare(b.effectiveDate))
 
+  const sign = loanSign(principalCents)
   let balance = principalCents
   let ri = 0
   let rate: number | null = null
@@ -259,7 +278,7 @@ export function accruedInterest(
       balance -= repayments[pi++]!.principalCents
     while (ri < sortedRates.length && sortedRates[ri]!.effectiveDate <= day)
       rate = sortedRates[ri++]!.rateMilliPct
-    if (rate === null || balance <= 0) continue
+    if (rate === null || balance * sign <= 0) continue
     const { year, month, day: dayOfMonth } = parseISODate(day)
     const monthDays = daysInMonth(year, month)
     // Aandeel van een maand dat deze dag telt.
@@ -311,7 +330,7 @@ function paymentsForAccrual(payments: readonly Payment[], mortgage: MortgageLike
   const { method, dueDay } = convention(mortgage)
   if (method !== 'thirty_360' || !dueDay) return [...payments]
   return payments.map((p) =>
-    p.interestCents > 0 ? { ...p, date: addDays(dueDateFor(p.date, dueDay), 1) } : p,
+    p.interestCents !== 0 ? { ...p, date: addDays(dueDateFor(p.date, dueDay), 1) } : p,
   )
 }
 
@@ -345,6 +364,11 @@ export interface InterestDue {
   status: InterestStatus
   /** Uitsplitsing per leningdeel (in de volgorde van de delen). */
   parts: PartInterestDue[]
+}
+
+function partSign(mortgage: MortgageLike, loanPartId: string): LoanSign {
+  const part = mortgage.parts.find((x) => x.id === loanPartId)
+  return loanSign(part?.principalCents ?? mortgage.principalCents)
 }
 
 /** Opgebouwde rente per leningdeel over een periode. */
@@ -384,7 +408,7 @@ export function interestDueByPayment(
   const result = new Map<string, InterestDue>()
   let from = mortgage.startDate
   for (const p of sortPaymentsChronologically(payments)) {
-    if (p.interestCents <= 0) continue
+    if (p.interestCents === 0) continue
     const to = periodEnd(p.date, mortgage)
     const parts = accruedPerPart(mortgage, rates, payments, from, to).map(
       ({ loanPartId, dueCents }) => {
@@ -395,7 +419,7 @@ export function interestDueByPayment(
           dueCents,
           paidCents,
           differenceCents,
-          status: interestStatus(differenceCents),
+          status: interestStatus(differenceCents, partSign(mortgage, loanPartId)),
         }
       },
     )
@@ -406,7 +430,7 @@ export function interestDueByPayment(
       to,
       dueCents,
       differenceCents,
-      status: interestStatus(differenceCents),
+      status: interestStatus(differenceCents, loanSign(mortgage.principalCents)),
       parts,
     })
     from = maxDate(from, nextPeriodStart(p.date, mortgage))
@@ -435,7 +459,7 @@ export function dueInterestForPaymentDate(
 ): DueForDate {
   const others = payments.filter((p) => p.id !== excludeId)
   const previous = others
-    .filter((p) => p.interestCents > 0 && p.date < date)
+    .filter((p) => p.interestCents !== 0 && p.date < date)
     .reduce<ISODate | null>((max, p) => (max === null || p.date > max ? p.date : max), null)
   const from = previous
     ? maxDate(nextPeriodStart(previous, mortgage), mortgage.startDate)
@@ -453,7 +477,7 @@ export function pendingInterest(
   today: ISODate,
 ): { from: ISODate; to: ISODate; dueCents: Cents } {
   const last = payments
-    .filter((p) => p.interestCents > 0 && p.date <= today)
+    .filter((p) => p.interestCents !== 0 && p.date <= today)
     .reduce<ISODate | null>((max, p) => (max === null || p.date > max ? p.date : max), null)
   const from = last ? nextPeriodStart(last, mortgage) : mortgage.startDate
   const parts = accruedPerPart(mortgage, rates, payments, from, today)
@@ -473,6 +497,7 @@ export interface InterestCheckTotals {
 export function summarizeInterestCheck(
   payments: readonly Payment[],
   due: ReadonlyMap<string, InterestDue>,
+  sign: LoanSign = 1,
 ): InterestCheckTotals {
   let paidCents = 0
   let dueCents = 0
@@ -489,7 +514,7 @@ export function summarizeInterestCheck(
     paidCents,
     dueCents,
     differenceCents,
-    status: interestStatus(differenceCents),
+    status: interestStatus(differenceCents, sign),
     deviations,
   }
 }
@@ -749,11 +774,14 @@ export function summarizeMortgage(
   })
 
   const withRate = parts.filter((p) => p.currentRate !== null)
-  const anyOutstanding = withRate.some((p) => p.currentOutstandingCents > 0)
+  const anyOutstanding = withRate.some((p) => p.currentOutstandingCents !== 0)
   const currentRateMilliPct = weightedRate(
     withRate.map((p) => ({
       rateMilliPct: p.currentRate!.rateMilliPct,
-      weightCents: anyOutstanding ? Math.max(0, p.currentOutstandingCents) : p.part.principalCents,
+      // Gewicht = wat er nog openstaat; een deel dat (voorbij) nul is telt niet mee.
+      weightCents: anyOutstanding
+        ? Math.max(0, p.currentOutstandingCents * loanSign(p.part.principalCents))
+        : p.part.principalCents,
     })),
   )
   const rateValues = withRate.map((p) => p.currentRate!.rateMilliPct)
