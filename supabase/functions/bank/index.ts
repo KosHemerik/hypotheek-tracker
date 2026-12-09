@@ -212,14 +212,28 @@ async function handle(db: SupabaseClient, userId: string, body: Record<string, u
       if (error) throw new HttpError(403, 'Deze entiteit is niet van jou of bestaat niet.')
     }
 
-    const auth = await eb.startAuthorization({
-      aspspName: aspsp.name,
-      aspspCountry: aspsp.country,
-      psuType,
-      redirectUrl,
-      state,
-      validUntil: consentValidUntil(new Date(), aspsp.maximum_consent_validity),
-    })
+    const auth = await eb
+      .startAuthorization({
+        aspspName: aspsp.name,
+        aspspCountry: aspsp.country,
+        psuType,
+        redirectUrl,
+        state,
+        validUntil: consentValidUntil(new Date(), aspsp.maximum_consent_validity),
+      })
+      .catch((error: unknown) => {
+        // Noem het echte adres (lokaal of Vercel), zodat duidelijk is wat er toegevoegd moet worden.
+        if (
+          error instanceof EnableBankingError &&
+          error.message.toLowerCase().includes('redirect')
+        ) {
+          throw new HttpError(
+            400,
+            `Het terugkeeradres ${redirectUrl} is niet toegestaan. Voeg het toe bij de redirect-URL's in het Enable Banking Control Panel.`,
+          )
+        }
+        throw error
+      })
     return { url: auth.url }
   }
 
@@ -334,7 +348,7 @@ function friendlyEnableBankingError(error: EnableBankingError): string {
     return 'De Enable Banking-applicatie is nog niet geactiveerd. Activeer hem in het Enable Banking Control Panel via "Activate by linking accounts".'
   }
   if (text.includes('redirect')) {
-    return "Het terugkeeradres is niet toegestaan. Voeg https://localhost:5173/bank/callback toe bij de redirect-URL's in het Enable Banking Control Panel."
+    return "Het terugkeeradres is niet toegestaan. Voeg het adres van de app met /bank/callback toe bij de redirect-URL's in het Enable Banking Control Panel."
   }
   if (error.status === 401) {
     return 'Enable Banking accepteert de sleutel niet. Controleer het application id en de private key.'
