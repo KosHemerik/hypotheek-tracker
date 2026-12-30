@@ -26,7 +26,7 @@ export function BankAccountCard() {
 
   if (!currentEntity) return null
   const consent = consentState(bankConnection)
-  // Per hypotheek: aantal afschrijvingen naar de geldverstrekker dat nog verwerkt moet worden.
+  // Per hypotheek: aantal af- of bijschrijvingen dat nog verwerkt moet worden.
   const perMortgage = mortgages
     .filter((m) => !m.archivedAt)
     .map((m) => ({
@@ -80,8 +80,8 @@ export function BankAccountCard() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="text-sm text-slate-600">
-            Koppel de bankrekening van {currentEntity.name} om afschrijvingen naar je
-            geldverstrekkers direct als betaling vast te leggen.
+            Koppel de bankrekening van {currentEntity.name} om betalingen aan je geldverstrekkers en
+            ontvangsten van leners direct vast te leggen.
           </p>
           <p className="mt-0.5 text-xs text-slate-500">
             Rabobank of ING; je kiest de bank bij het koppelen.
@@ -156,8 +156,8 @@ export function BankAccountCard() {
         )}
         {withoutIban > 0 && (
           <p className="text-xs text-slate-500">
-            Vul bij een hypotheek het rekeningnummer van de geldverstrekker in (Hypotheek bewerken)
-            om de bijbehorende afschrijvingen te zien.
+            Vul bij een hypotheek het rekeningnummer van de geldverstrekker of lener in (Hypotheek
+            bewerken) om de bijbehorende transacties te zien.
           </p>
         )}
 

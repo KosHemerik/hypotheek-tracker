@@ -9,6 +9,7 @@ import {
   quickPaymentInput,
   transactionsForMortgage,
 } from '@/lib/bank'
+import { loanSign } from '@/lib/calculations'
 import { messageOf } from '@/lib/errors'
 import { formatCurrency, formatDate } from '@/lib/format'
 import { maxRepayment } from '@/lib/validation'
@@ -27,8 +28,9 @@ interface BankTransactionsSectionProps {
 type Tab = 'open' | 'archived'
 
 /**
- * Afschrijvingen naar het rekeningnummer van de geldverstrekker, om goed te keuren als
- * rente en/of aflossing (dan worden ze een betaling van deze hypotheek) of te archiveren.
+ * Afschrijvingen naar het rekeningnummer van de geldverstrekker (bij uitgeleend geld:
+ * bijschrijvingen van de lener), om goed te keuren als rente en/of aflossing (dan worden
+ * ze een betaling van deze hypotheek) of te archiveren.
  */
 export function BankTransactionsSection({
   mortgage,
@@ -47,6 +49,9 @@ export function BankTransactionsSection({
   // Geen bankkoppeling en geen transacties: sectie niet tonen.
   if (auth.status === 'local' || (!bankConnection && bankTransactions.length === 0)) return null
 
+  const lent = loanSign(mortgage.principalCents) === -1
+  /** Bijv. "afschrijvingen naar NL01 …" of, bij uitgeleend geld, "bijschrijvingen van NL01 …". */
+  const matching = `${lent ? 'bijschrijvingen van' : 'afschrijvingen naar'} ${formatIban(mortgage.counterpartyIban)}`
   const all = transactionsForMortgage(bankTransactions, mortgage)
   const open = all.filter(isOpen)
   const archived = all.filter((t) => t.ignored && !t.paymentId)
@@ -89,8 +94,12 @@ export function BankTransactionsSection({
   if (!mortgage.counterpartyIban) {
     content = (
       <EmptyState
-        title="Nog geen rekeningnummer van de geldverstrekker"
-        description="Vul bij deze hypotheek het IBAN in waarnaar je betaalt. Afschrijvingen naar dat rekeningnummer verschijnen dan hier om goed te keuren."
+        title={`Nog geen rekeningnummer van de ${lent ? 'lener' : 'geldverstrekker'}`}
+        description={
+          lent
+            ? 'Vul bij deze hypotheek het IBAN in waarvan de lener betaalt. Bijschrijvingen van dat rekeningnummer verschijnen dan hier om goed te keuren.'
+            : 'Vul bij deze hypotheek het IBAN in waarnaar je betaalt. Afschrijvingen naar dat rekeningnummer verschijnen dan hier om goed te keuren.'
+        }
         action={<Button onClick={onEditMortgage}>Rekeningnummer invullen</Button>}
       />
     )
@@ -100,7 +109,7 @@ export function BankTransactionsSection({
         title={tab === 'open' ? 'Niets te verwerken' : 'Geen gearchiveerde transacties'}
         description={
           tab === 'open'
-            ? `Er zijn geen nieuwe afschrijvingen naar ${formatIban(mortgage.counterpartyIban)}.${processed ? ` ${processed} ${processed === 1 ? 'transactie is' : 'transacties zijn'} al als betaling vastgelegd.` : ''}`
+            ? `Er zijn geen nieuwe ${matching}.${processed ? ` ${processed} ${processed === 1 ? 'transactie is' : 'transacties zijn'} al als betaling vastgelegd.` : ''}`
             : undefined
         }
       />
@@ -179,7 +188,7 @@ export function BankTransactionsSection({
       title="Banktransacties"
       description={
         mortgage.counterpartyIban
-          ? `Afschrijvingen naar ${formatIban(mortgage.counterpartyIban)}, oudste eerst. Keur ze goed als rente of aflossing, of archiveer ze.`
+          ? `${matching.charAt(0).toUpperCase()}${matching.slice(1)}, oudste eerst. Keur ze goed als rente of aflossing, of archiveer ze.`
           : undefined
       }
       actions={

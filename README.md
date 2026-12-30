@@ -80,8 +80,8 @@ Per entiteit kun je één bankrekening koppelen, bij de **Rabobank** of **ING**.
 
 **Hoe het werkt**
 
-- **Rekeningnummer per hypotheek:** vul bij de hypotheek het **rekeningnummer (IBAN) van de geldverstrekker** in, via Hypotheek bewerken.
-- **Banktransacties:** op de detailpagina staan in de sectie "Banktransacties" alleen afschrijvingen naar dat rekeningnummer, oudste eerst.
+- **Rekeningnummer per hypotheek:** vul bij de hypotheek het **rekeningnummer (IBAN) van de geldverstrekker** in (bij uitgeleend geld: van de lener), via Hypotheek bewerken.
+- **Banktransacties:** op de detailpagina staan in de sectie "Banktransacties" alleen afschrijvingen naar dat rekeningnummer, oudste eerst. Bij uitgeleend geld (negatieve hoofdsom) zijn dat bijschrijvingen van dat rekeningnummer.
 - **Per transactie kies je:**
   - **Rente** of **Aflossing**: het hele bedrag wordt in één klik een betaling.
   - **Verdelen…**: het betaalformulier opent vooraf ingevuld met de verschuldigde rente en de aflossing, en toont het verschil met het bankbedrag.

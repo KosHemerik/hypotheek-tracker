@@ -4,6 +4,7 @@ import type { Mortgage } from '@/domain/types'
 import { useData, useMortgage } from '@/hooks/useData'
 import { todayISO } from '@/lib/dates'
 import { formatIban } from '@/lib/bank'
+import { loanSign } from '@/lib/calculations'
 import { formatCurrency } from '@/lib/format'
 import { parseAmountToCents } from '@/lib/money'
 import {
@@ -74,6 +75,9 @@ export function MortgageForm({ mortgage, onClose, onSaved }: MortgageFormProps) 
     (sum, p) => sum + (parseAmountToCents(p.principal || '0') ?? 0),
     0,
   )
+
+  /** Uitgeleend geld: de tegenpartij is de lener in plaats van de geldverstrekker. */
+  const lent = loanSign(mortgage ? mortgage.principalCents : totalCents) === -1
 
   const set = (field: MortgageField) => (e: { target: { value: string } }) =>
     setValues((v) => ({ ...v, [field]: e.target.value }))
@@ -294,10 +298,10 @@ export function MortgageForm({ mortgage, onClose, onSaved }: MortgageFormProps) 
           )}
         </fieldset>
         <Field
-          label="Rekeningnummer geldverstrekker (IBAN)"
+          label={`Rekeningnummer ${lent ? 'lener' : 'geldverstrekker'} (IBAN)`}
           optional
           error={errors.counterpartyIban}
-          hint="Afschrijvingen naar dit rekeningnummer verschijnen bij deze hypotheek om goed te keuren."
+          hint={`${lent ? 'Bijschrijvingen van' : 'Afschrijvingen naar'} dit rekeningnummer verschijnen bij deze hypotheek om goed te keuren.`}
         >
           {(p) => (
             <TextInput
